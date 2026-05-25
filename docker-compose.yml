@@ -1,0 +1,260 @@
+services:
+
+  # ==========================================
+  # MYSQL DATABASES
+  # ==========================================
+  mysql-auth:
+    image: mysql:8.0
+    container_name: mysql-auth
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: auth_db
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - food-network
+
+  mysql-order:
+    image: mysql:8.0
+    container_name: mysql-order
+    ports:
+      - "3310:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: order_db
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - food-network
+
+  mysql-restau:
+    image: mysql:8.0
+    container_name: mysql-restau
+    ports:
+      - "3309:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: restaurant_db          # FIX: was restaurant_db, kept consistent
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - food-network
+
+  # ==========================================
+  # KAFKA MESSAGE BROKER
+  # ==========================================
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    # FIX: apache/kafka image does not have 'nc'. Use kafka-topics.sh instead.
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - food-network
+
+  # ==========================================
+  # KAFKA TOPIC INITIALIZER
+  # FIX: Pre-create topics so consumers don't hit UNKNOWN_TOPIC_OR_PARTITION
+  # ==========================================
+  kafka-init:
+    image: apache/kafka:3.7.0
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Creating Kafka topics..."
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+          --create --if-not-exists \
+          --topic order-topic \
+          --partitions 1 \
+          --replication-factor 1
+        echo "Topics created successfully."
+    networks:
+      - food-network
+
+  # ==========================================
+  # EUREKA SERVICE REGISTRY
+  # ==========================================
+  eureka-server:
+    build: ./food_delivery_backend/eureka
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8761/actuator/health || wget -qO- http://localhost:8761/actuator/health || nc -z localhost 8761 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s                      # FIX: Eureka takes ~28s to start, 60s gives safe margin
+    networks:
+      - food-network
+
+  # ==========================================
+  # API GATEWAY
+  # ==========================================
+  api-gateway:
+    build: ./food_delivery_backend/foodDelivery
+    container_name: api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      # FIX: removed EUREKA_INSTANCE_HOSTNAME: localhost — 'localhost' resolves
+      # to the container itself inside Docker, breaking inter-service calls.
+      # prefer-ip-address=true makes each service register with its container IP.
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - food-network
+
+  # ==========================================
+  # AUTH SERVICE
+  # ==========================================
+  auth-service:
+    build: ./food_delivery_backend/foodDelivery-Auth
+    container_name: auth-service
+    ports:
+      - "8001:8001"
+    environment:
+      DB_HOST: mysql-auth
+      DB_USER: root                          # FIX: explicitly set DB_USER
+      DB_PASS: root123
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"   # FIX: removed hostname:localhost
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql-auth:
+        condition: service_healthy
+    networks:
+      - food-network
+
+  # ==========================================
+  # NOTIFICATION SERVICE
+  # ==========================================
+  notification-service:
+    build: ./food_delivery_backend/foodDelivery-NO
+    container_name: notification-service
+    ports:
+      - "8002:8002"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"   # FIX: removed hostname:localhost
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:                            # FIX: wait for topics to be created
+        condition: service_completed_successfully
+    networks:
+      - food-network
+
+  # ==========================================
+  # ORDER SERVICE
+  # ==========================================
+  order-service:
+    build: ./food_delivery_backend/foodDelivery-O
+    container_name: order-service
+    ports:
+      - "8003:8003"
+    environment:
+      DB_HOST: mysql-order
+      DB_USER: root                          # FIX: explicitly set DB_USER
+      DB_PASS: root123
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"   # FIX: removed hostname:localhost
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql-order:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:                            # FIX: wait for topics to be created
+        condition: service_completed_successfully
+    networks:
+      - food-network
+
+  # ==========================================
+  # RESTAURANT SERVICE
+  # ==========================================
+  restaurant-service:
+    build: ./food_delivery_backend/foodDelivery-Restaurant
+    container_name: restaurant-service
+    # FIX: application.properties sets server.port=8084, so map 8084, not 8004.
+    # If you want it on 8004 externally, change application.properties to 8004.
+    ports:
+      - "8084:8084"
+    environment:
+      DB_HOST: mysql-restau
+      MYSQL_DATABASE: restaurant_db
+      DB_USER: root                          # FIX: explicitly set DB_USER
+      DB_PASS: root123
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"   # FIX: removed hostname:localhost
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql-restau:
+        condition: service_healthy
+    networks:
+      - food-network
+
+  # ==========================================
+  # ANGULAR FRONTEND
+  # ==========================================
+  frontend:
+    build:
+      context: ./food_delivery_frontend
+      dockerfile: Dockerfile
+    container_name: food-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - food-network
+
+networks:
+  food-network:
+    driver: bridge

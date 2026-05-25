@@ -1,0 +1,19 @@
+# Target directories (compiled Java code)
+**/target/
+**.jar
+**.war
+
+# IDE specific files
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+
+# Log files
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db

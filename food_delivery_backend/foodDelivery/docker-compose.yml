@@ -1,0 +1,22 @@
+services:
+
+  api-gateway:
+    build: ./foodDelivery
+    container_name: api-gateway
+    ports:
+      - "8000:8000"
+    networks:
+      - food-net
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+
+networks:
+  food-net:
+    driver: bridge

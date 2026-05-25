@@ -1,0 +1,23 @@
+services:
+
+  auth-service:
+    build: ./foodDelivery-Auth
+    container_name: auth-service
+    ports:
+      - "8001:8001"
+    networks:
+      - food-net
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-auth:3306/auth_db
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql-auth:
+        condition: service_healthy
+
+networks:
+  food-net:
+    driver: bridge

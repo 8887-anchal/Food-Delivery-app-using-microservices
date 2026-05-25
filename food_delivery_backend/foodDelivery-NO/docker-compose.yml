@@ -1,0 +1,16 @@
+services:
+
+  notification-service:
+    build: ./foodDelivery-NO
+    container_name: notification-service
+    ports:
+      - "8002:8002"
+    environment:
+      SPRING_APPLICATION_NAME: notification-service
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+	  
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mysql-order:
+        condition: service_healthy
