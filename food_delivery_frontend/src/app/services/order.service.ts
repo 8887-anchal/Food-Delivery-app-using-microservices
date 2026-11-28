@@ -1,5 +1,5 @@
-import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http'; // 👈 Added HttpHeaders
+﻿import { Injectable } from '@angular/core';
+import { HttpClient, HttpHeaders } from '@angular/common/http'; // ðŸ‘ˆ Added HttpHeaders
 import { Observable } from 'rxjs';
 
 export interface OrderRequest {
@@ -19,7 +19,7 @@ export interface OrderResponse extends OrderRequest {
 })
 export class OrderService {
   // Funneling all traffic straight through the core Gateway API proxy
-  private gatewayUrl = 'http://localhost:8000/api/orders';
+  private gatewayUrl = '/api/orders';
 
   constructor(private http: HttpClient) { }
 

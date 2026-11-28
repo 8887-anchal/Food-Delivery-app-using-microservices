@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly apiUrl = 'http://localhost:8000/api/auth';
+  private readonly apiUrl = '/api/auth';
 
   constructor(private http: HttpClient) {}
 
@@ -23,3 +23,4 @@ export class AuthService {
     return this.http.post<any>(`${this.apiUrl}/register`, payload);
   }
 }
+

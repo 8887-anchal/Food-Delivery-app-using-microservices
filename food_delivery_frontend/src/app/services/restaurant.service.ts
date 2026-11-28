@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+﻿import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
@@ -31,7 +31,7 @@ export interface RestaurantWithMenu extends Restaurant {
 })
 export class RestaurantService {
   // Talk strictly to the Gateway port
-  private gatewayUrl = 'http://localhost:8000/api/restaurants';
+  private gatewayUrl = '/api/restaurants';
 
   constructor(private http: HttpClient) { }
 
@@ -55,3 +55,4 @@ export class RestaurantService {
     return this.http.get<Restaurant[]>(`${this.gatewayUrl}/category/${category}`);
   }
 }
+

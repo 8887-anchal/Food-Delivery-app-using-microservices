@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+﻿import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, BehaviorSubject } from 'rxjs';
 
@@ -31,7 +31,7 @@ export interface FavoriteRestaurant {
 export class UserService {
   private currentUser = new BehaviorSubject<User | null>(this.getUserFromStorage());
   public currentUser$ = this.currentUser.asObservable();
-  private gatewayUrl = 'http://localhost:8000/api/users';
+  private gatewayUrl = '/api/users';
 
   constructor(private http: HttpClient) { }
 
@@ -77,3 +77,4 @@ export class UserService {
     localStorage.removeItem('userRole');
   }
 }
+
